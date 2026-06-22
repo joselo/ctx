@@ -74,7 +74,8 @@ defmodule Ctx.Form do
      %{
        inputs: %{
          cedula: ExRatatui.text_input_new(),
-         fecha_emision: ExRatatui.text_input_new()
+         fecha_emision: ExRatatui.text_input_new(),
+         items: []
        },
        focus: :cedula,
        changeset: Factura.changeset(%{})
@@ -85,8 +86,9 @@ defmodule Ctx.Form do
   def render(state, frame) do
     area = %Rect{x: 0, y: 0, width: frame.width, height: frame.height}
 
-    [cedula_area, fecha_area] =
+    [cedula_area, fecha_area, items_area] =
       Layout.split(area, :vertical, [
+        {:length, 4},
         {:length, 4},
         {:min, 0}
       ])
@@ -116,7 +118,29 @@ defmodule Ctx.Form do
         fecha_area
       )
 
-    cedula_field ++ fecha_emision_field
+    item_fields =
+      if state.inputs.items == [] do
+        []
+      else
+        constraints = Enum.map(state.inputs.items, fn _ -> {:length, 4} end)
+        item_areas = Layout.split(items_area, :vertical, constraints)
+
+        Enum.with_index(item_areas)
+        |> Enum.map(fn {item_area, idx} ->
+          FormField.form_field(
+            %FormField{
+              id: :codigo_principal,
+              input: Enum.at(state.inputs.items, idx).codigo_principal,
+              label: "Código principal",
+              focus: if(state.focus == {:items, idx}, do: :codigo_principal, else: nil)
+            },
+            state.changeset,
+            item_area
+          )
+        end)
+      end
+
+    cedula_field ++ fecha_emision_field ++ List.flatten(item_fields)
   end
 
   @impl true
@@ -150,8 +174,23 @@ defmodule Ctx.Form do
     {:noreply, %{state | focus: next_focus(state.focus)}}
   end
 
+  def handle_event(%Event.Key{code: "i", kind: "press", modifiers: ["alt"]}, state) do
+    new_item = %{codigo_principal: ExRatatui.text_input_new()}
+    items = state.inputs.items ++ [new_item]
+    inputs = %{state.inputs | items: items}
+    new_item_idx = {:items, length(items) - 1}
+
+    {:noreply, %{state | inputs: inputs, focus: new_item_idx}}
+  end
+
   def handle_event(%Event.Key{code: code, kind: "press"}, state) do
-    ExRatatui.text_input_handle_key(state.inputs[state.focus], code)
+    case state.focus do
+      {:items, idx} ->
+        ExRatatui.text_input_handle_key(Enum.at(state.inputs.items, idx).codigo_principal, code)
+
+      _ ->
+        ExRatatui.text_input_handle_key(state.inputs[state.focus], code)
+    end
 
     attrs = build_attrs(state)
 
@@ -163,14 +202,29 @@ defmodule Ctx.Form do
   def handle_event(_event, state), do: {:noreply, state}
 
   defp build_attrs(state) do
-    Enum.reduce(state.inputs, %{}, fn {input_key, input}, acc ->
-      Map.put(acc, input_key, ExRatatui.text_input_get_value(input))
-    end)
+    base = %{
+      cedula: ExRatatui.text_input_get_value(state.inputs.cedula),
+      fecha_emision: ExRatatui.text_input_get_value(state.inputs.fecha_emision)
+    }
+
+    items =
+      Enum.map(state.inputs.items, fn item ->
+        %{codigo_principal: ExRatatui.text_input_get_value(item.codigo_principal)}
+      end)
+
+    Map.put(base, :items, items)
   end
 
   defp next_focus(current) do
-    idx = Enum.find_index(@fields, &(&1 == current))
-    Enum.at(@fields, rem(idx + 1, 2))
+    case current do
+      {:items, idx} ->
+        idx = Enum.find_index(@fields[:items], &(&1 == current))
+        Enum.at(@fields, rem(idx + 1, 2))
+
+      _ ->
+        idx = Enum.find_index(@fields, &(&1 == current))
+        Enum.at(@fields, rem(idx + 1, 2))
+    end
   end
 
   defp prev_focus(current) do
