@@ -102,11 +102,7 @@ defmodule Ctx.Form do
   end
 
   def handle_event(%Event.Key{code: "enter", kind: "press"}, state) do
-    attrs = %{
-      cedula: ExRatatui.text_input_get_value(state.inputs.cedula)
-    }
-
-    changeset = Factura.changeset(attrs)
+    changeset = Factura.changeset(build_attrs(state))
 
     case changeset do
       %Ecto.Changeset{valid?: true} ->
@@ -124,11 +120,9 @@ defmodule Ctx.Form do
 
   @impl true
   def handle_event(%Event.Key{code: code, kind: "press"}, state) do
-    ExRatatui.text_input_handle_key(state.inputs.cedula, code)
+    ExRatatui.text_input_handle_key(state.inputs[state.focus], code)
 
-    attrs = %{
-      cedula: ExRatatui.text_input_get_value(state.inputs.cedula)
-    }
+    attrs = build_attrs(state)
 
     changeset = %{Factura.changeset(attrs) | action: :validate}
 
@@ -136,4 +130,10 @@ defmodule Ctx.Form do
   end
 
   def handle_event(_event, state), do: {:noreply, state}
+
+  defp build_attrs(state) do
+    Enum.reduce(state.inputs, %{}, fn {input_key, input}, acc ->
+      Map.put(acc, input_key, ExRatatui.text_input_get_value(input))
+    end)
+  end
 end
