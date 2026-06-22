@@ -5,7 +5,7 @@ defmodule Ctx.FormField do
   alias ExRatatui.Widgets.Paragraph
   alias ExRatatui.Layout
 
-  defstruct [:id, :input, :label, :focus]
+  defstruct [:id, :input, :label, :focus, :placeholder]
 
   def form_field(%__MODULE__{} = field, changeset, area) do
     [input, errors] = Layout.split(area, :vertical, [{:length, 3}, {:min, 0}])
@@ -13,6 +13,7 @@ defmodule Ctx.FormField do
     input_widget =
       %TextInput{
         state: field.input,
+        placeholder: field.placeholder,
         block: %Block{
           title: field.label,
           borders: [:all],
@@ -61,15 +62,19 @@ defmodule Ctx.Form do
   alias ExRatatui.Widgets.Paragraph
   alias Ctx.Factura
   alias Ctx.FormField
+  alias ExRatatui.Layout
 
   require Logger
+
+  @fields [:cedula, :fecha_emision]
 
   @impl true
   def mount(_opts) do
     {:ok,
      %{
        inputs: %{
-         cedula: ExRatatui.text_input_new()
+         cedula: ExRatatui.text_input_new(),
+         fecha_emision: ExRatatui.text_input_new()
        },
        focus: :cedula,
        changeset: Factura.changeset(%{})
@@ -80,6 +85,12 @@ defmodule Ctx.Form do
   def render(state, frame) do
     area = %Rect{x: 0, y: 0, width: frame.width, height: frame.height}
 
+    [cedula_area, fecha_area] =
+      Layout.split(area, :vertical, [
+        {:length, 4},
+        {:min, 0}
+      ])
+
     cedula_field =
       FormField.form_field(
         %FormField{
@@ -89,10 +100,23 @@ defmodule Ctx.Form do
           focus: state.focus
         },
         state.changeset,
-        area
+        cedula_area
       )
 
-    cedula_field
+    fecha_emision_field =
+      FormField.form_field(
+        %FormField{
+          id: :fecha_emision,
+          input: state.inputs.fecha_emision,
+          label: "Fecha de emisión",
+          focus: state.focus,
+          placeholder: "dd/mm/aaaa"
+        },
+        state.changeset,
+        fecha_area
+      )
+
+    cedula_field ++ fecha_emision_field
   end
 
   @impl true
@@ -118,7 +142,14 @@ defmodule Ctx.Form do
     end
   end
 
-  @impl true
+  def handle_event(%Event.Key{code: "back_tab", kind: "press", modifiers: ["shift"]}, state) do
+    {:noreply, %{state | focus: prev_focus(state.focus)}}
+  end
+
+  def handle_event(%Event.Key{code: "tab", kind: "press"}, state) do
+    {:noreply, %{state | focus: next_focus(state.focus)}}
+  end
+
   def handle_event(%Event.Key{code: code, kind: "press"}, state) do
     ExRatatui.text_input_handle_key(state.inputs[state.focus], code)
 
@@ -135,5 +166,15 @@ defmodule Ctx.Form do
     Enum.reduce(state.inputs, %{}, fn {input_key, input}, acc ->
       Map.put(acc, input_key, ExRatatui.text_input_get_value(input))
     end)
+  end
+
+  defp next_focus(current) do
+    idx = Enum.find_index(@fields, &(&1 == current))
+    Enum.at(@fields, rem(idx + 1, 2))
+  end
+
+  defp prev_focus(current) do
+    idx = Enum.find_index(@fields, &(&1 == current))
+    Enum.at(@fields, rem(idx - 1 + length(@fields), length(@fields)))
   end
 end

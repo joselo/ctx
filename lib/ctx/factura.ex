@@ -4,12 +4,13 @@ defmodule Ctx.Factura do
 
   embedded_schema do
     field(:cedula, :string)
+    field(:fecha_emision, :string)
   end
 
   def changeset(attrs) do
     %__MODULE__{}
-    |> cast(attrs, [:cedula])
-    |> validate_required([:cedula])
-    |> validate_length(:cedula, min: 10, max: 13)
+    |> cast(attrs, [:cedula, :fecha_emision])
+    |> validate_required([:cedula, :fecha_emision])
+    |> validate_format(:fecha_emision, ~r/^\d{2}\/\d{2}\/\d{4}$/)
   end
 end
